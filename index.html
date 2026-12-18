@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CaptionStudio — Hinglish AI Caption Editor</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Playfair+Display:ital,wght@0,700;1,700&family=Poppins:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #09090d;
+      --panel: #13131b;
+      --border: #252536;
+      --accent: #a855f7;
+      --accent2: #7c3aed;
+      --text: #f4f4f8;
+      --muted: #9898b0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* Header */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; }
+    .brand-dot { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #ec4899); display: grid; place-items: center; font-size: 14px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, .btn {
+      background: #1e1e2c; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { border-color: var(--accent); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; color: #fff; }
+    .btn-primary:hover { opacity: 0.92; }
+
+    /* Layout */
+    .app { flex: 1; display: grid; grid-template-columns: 1fr; gap: 14px; padding: 14px; max-width: 1100px; width: 100%; margin: 0 auto; }
+    @media (min-width: 820px) { .app { grid-template-columns: 380px 1fr; align-items: start; } }
+
+    /* Video Preview Stage */
+    .stage-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .ratio-bar { display: flex; gap: 6px; justify-content: center; }
+    .ratio-btn { padding: 5px 10px; font-size: 11px; border-radius: 8px; }
+    .ratio-btn.active { background: #fff; color: #000; border-color: #fff; }
+
+    .video-wrap {
+      position: relative; width: 100%; max-width: 340px; margin: 0 auto;
+      background: #000; border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+      aspect-ratio: 9 / 16; display: flex; align-items: center; justify-content: center;
+    }
+    .video-wrap.r-16-9 { aspect-ratio: 16 / 9; max-width: 100%; }
+    .video-wrap.r-1-1 { aspect-ratio: 1 / 1; }
+    video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .empty-video { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
+
+    /* Caption Overlay */
+    .caption-layer {
+      position: absolute; left: 6%; right: 6%; text-align: center;
+      pointer-events: none; z-index: 5; line-height: 1.18;
+      transform: translateY(-50%);
+    }
+    .cap-word { display: inline-block; margin: 0 4px; transition: transform 0.1s ease, color 0.1s ease; }
+    .cap-word.active { transform: scale(1.14); }
+
+    /* Transport Controls */
+    .transport { display: flex; align-items: center; gap: 8px; }
+    .transport input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .time-label { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+
+    /* Right Panel Tabs */
+    .editor-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); }
+    .tab { border: none; border-radius: 0; background: transparent; padding: 12px 6px; justify-content: center; color: var(--muted); border-bottom: 2px solid transparent; }
+    .tab.active { color: #fff; border-bottom-color: var(--accent); background: rgba(168,85,247,0.08); }
+    .tab-body { padding: 14px; display: none; }
+    .tab-body.active { display: block; }
+
+    /* Templates Grid */
+    .tpl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .tpl-card {
+      background: #0b0b12; border: 1px solid var(--border); border-radius: 12px; padding: 18px 10px;
+      text-align: center; cursor: pointer; transition: 0.15s;
+    }
+    .tpl-card:hover, .tpl-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .tpl-preview { font-size: 17px; min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+    .tpl-name { font-size: 11px; color: var(--muted); margin-top: 8px; }
+
+    /* Controls */
+    .control-group { margin-bottom: 14px; }
+    .control-group label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .control-group input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .color-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .color-box { display: flex; align-items: center; gap: 8px; background: #0b0b12; padding: 8px; border-radius: 10px; border: 1px solid var(--border); font-size: 12px; }
+    input[type="color"] { border: none; width: 28px; height: 28px; background: transparent; cursor: pointer; }
+
+    /* Forms & Words */
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%; background: #0b0b12; border: 1px solid var(--border); color: var(--text);
+      padding: 9px 11px; border-radius: 10px; font-size: 13px;
+    }
+    .word-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 260px; overflow-y: auto; margin-top: 10px; }
+    .word-chip {
+      background: #0b0b12; border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px;
+      font-size: 12px; display: flex; align-items: center; gap: 6px;
+    }
+    .word-chip input { width: 78px; padding: 2px 4px; font-size: 12px; border: none; background: transparent; }
+    .word-chip small { color: var(--muted); font-size: 10px; }
+
+    .status { margin-top: 10px; font-size: 12px; color: #c084fc; min-height: 18px; }
+    .export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-dot">CC</div>
+    <span>CaptionStudio</span>
+  </div>
+  <div class="header-actions">
+    <label class="btn btn-primary">
+      + Upload Video
+      <input type="file" id="videoInput" accept="video/mp4,video/quicktime,video/webm" hidden />
+    </label>
+    <button onclick="downloadSRT()">⬇ .SRT</button>
+    <button onclick="downloadVTT()">⬇ .VTT</button>
+  </div>
+</header>
+
+<main class="app">
+  <!-- Left: Video Preview -->
+  <section class="stage-card">
+    <div class="ratio-bar">
+      <button class="ratio-btn active" onclick="setRatio('9-16', this)">9:16</button>
+      <button class="ratio-btn" onclick="setRatio('16-9', this)">16:9</button>
+      <button class="ratio-btn" onclick="setRatio('1-1', this)">1:1</button>
+    </div>
+
+    <div class="video-wrap" id="videoWrap">
+      <div class="empty-video" id="emptyMsg">
+        Upar <strong>+ Upload Video</strong> dabao aur apni Reel/Short select karo.
+      </div>
+      <video id="video" playsinline hidden></video>
+      <div class="caption-layer" id="captionLayer" style="top: 72%;"></div>
+    </div>
+
+    <div class="transport">
+      <button id="playBtn" onclick="togglePlay()">▶</button>
+      <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" />
+      <span class="time-label" id="timeLabel">0:00 / 0:00</span>
+    </div>
+  </section>
+
+  <!-- Right: Controls -->
+  <section class="editor-card">
+    <div class="tabs">
+      <button class="tab active" onclick="openTab('ai', this)">✨ Auto-AI</button>
+      <button class="tab" onclick="openTab('templates', this)">🎨 Templates</button>
+      <button class="tab" onclick="openTab('style', this)">⚙ Style</button>
+      <button class="tab" onclick="openTab('edit', this)">📝 Edit</button>
+    </div>
+
+    <!-- Tab 1: Auto-AI -->
+    <div class="tab-body active" id="tab-ai">
+      <div class="control-group">
+        <label><span>Groq API Key (free: console.groq.com)</span></label>
+        <input type="password" id="apiKey" placeholder="gsk_..." />
+      </div>
+      <div class="control-group">
+        <label><span>Language</span></label>
+        <select id="langSelect">
+          <option value="hinglish">Hinglish (Roman Hindi)</option>
+          <option value="hi">Hindi (Devanagari)</option>
+          <option value="en">English</option>
+          <option value="auto">Auto Detect</option>
+        </select>
+      </div>
+      <button class="btn-primary" style="width:100%; justify-content:center; padding:11px;" onclick="generateWithGroq()">
+        ✨ Generate Real Auto-Captions (Whisper AI)
+      </button>
+
+      <hr style="border-color: var(--border); margin: 14px 0;" />
+
+      <div class="control-group">
+        <label><span>Backup: Apna text/lyrics paste karo</span></label>
+        <textarea id="pasteText" rows="3" placeholder="Aaj hum ek naya video banane wale hain"></textarea>
+      </div>
+      <div class="export-row">
+        <button onclick="applyPastedText()">Apply Text</button>
+        <button onclick="startLiveMic()">🎤 Live Mic</button>
+      </div>
+      <div class="status" id="statusMsg"></div>
+    </div>
+
+    <!-- Tab 2: Templates -->
+    <div class="tab-body" id="tab-templates">
+      <div class="tpl-grid" id="tplGrid"></div>
+    </div>
+
+    <!-- Tab 3: Style -->
+    <div class="tab-body" id="tab-style">
+      <div class="control-group">
+        <label><span>Font Size</span><span id="sizeVal">32px</span></label>
+        <input type="range" id="sizeSlider" min="18" max="58" value="32" oninput="updateStyle()" />
+      </div>
+      <div class="control-group">
+        <label><span>Vertical Position</span><span id="posVal">72%</span></label>
+        <input type="range" id="posSlider" min="15" max="88" value="72" oninput="updateStyle()" />
+      </div>
+      <div class="control-group">
+        <label><span>Words per line</span><span id="chunkVal">3</span></label>
+        <input type="range" id="chunkSlider" min="1" max="6" value="3" oninput="updateStyle()" />
+      </div>
+      <div class="color-row">
+        <div class="color-box">
+          <input type="color" id="frontColor" value="#ffffff" oninput="updateStyle()" />
+          <span>Normal Word</span>
+        </div>
+        <div class="color-box">
+          <input type="color" id="activeColor" value="#a855f7" oninput="updateStyle()" />
+          <span>Active Word</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Edit Words -->
+    <div class="tab-body" id="tab-edit">
+      <p style="font-size:12px; color:var(--muted);">Kisi bhi word ko tap karke seedha edit karo:</p>
+      <div class="word-list" id="wordList"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const video = document.getElementById('video');
+  const captionLayer = document.getElementById('captionLayer');
+  const seekBar = document.getElementById('seekBar');
+  const timeLabel = document.getElementById('timeLabel');
+  const statusMsg = document.getElementById('statusMsg');
+
+  let uploadedFile = null;
+  let words = [
+    { word: 'Aaj', start: 0.0, end: 0.45 },
+    { word: 'hum', start: 0.45, end: 0.85 },
+    { word: 'ek', start: 0.85, end: 1.1 },
+    { word: 'naya', start: 1.1, end: 1.5 },
+    { word: 'viral', start: 1.5, end: 1.95 },
+    { word: 'video', start: 1.95, end: 2.4 },
+    { word: 'banane', start: 2.4, end: 2.9 },
+    { word: 'wale', start: 2.9, end: 3.3 },
+    { word: 'hain!', start: 3.3, end: 3.9 }
+  ];
+
+  const templates = [
+    { id: 'creator-bold', name: 'Creator Bold', font: 'Poppins', weight: '900', italic: false, front: '#ffffff', active: '#facc15', shadow: '0 3px 10px #000', upper: true },
+    { id: 'neon-lime', name: 'Neon Lime Italic', font: 'Poppins', weight: '900', italic: true, front: '#e2e8f0', active: '#a3e635', shadow: '0 0 14px rgba(163,230,53,0.8)', upper: true },
+    { id: 'ice-cyan', name: 'Ice Cyan Editorial', font: 'Playfair Display', weight: '700', italic: true, front: '#ffffff', active: '#22d3ee', shadow: '0 0 16px rgba(34,211,238,0.8)', upper: false },
+    { id: 'purple-pop', name: 'Purple Glow', font: 'Poppins', weight: '800', italic: false, front: '#f3e8ff', active: '#a855f7', shadow: '0 0 16px rgba(168,85,247,0.9)', upper: true },
+    { id: 'red-impact', name: 'Red Impact', font: 'Poppins', weight: '900', italic: false, front: '#ffffff', active: '#ef4444', shadow: '0 4px 12px #000', upper: true },
+    { id: 'yellow-glow', name: 'Yellow Glow', font: 'Inter', weight: '900', italic: false, front: '#ffffff', active: '#fbbf24', shadow: '0 0 16px rgba(251,191,36,0.9)', upper: false },
+    { id: 'minimal-white', name: 'Clean Minimal', font: 'Inter', weight: '700', italic: false, front: '#cbd5e1', active: '#ffffff', shadow: '0 2px 6px rgba(0,0,0,0.8)', upper: false },
+    { id: 'pink-reel', name: 'Pink Reel Pop', font: 'Poppins', weight: '900', italic: true, front: '#fce7f3', active: '#ec4899', shadow: '0 0 14px rgba(236,72,153,0.85)', upper: true }
+  ];
+
+  let activeTpl = templates[0];
+
+  // Render template cards
+  const tplGrid = document.getElementById('tplGrid');
+  function renderTemplates() {
+    tplGrid.innerHTML = '';
+    templates.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'tpl-card' + (activeTpl.id === t.id ? ' active' : '');
+      card.onclick = () => {
+        activeTpl = t;
+        document.getElementById('frontColor').value = t.front;
+        document.getElementById('activeColor').value = t.active;
+        renderTemplates();
+        renderCaptionAt(video.currentTime || 0.5);
+      };
+      card.innerHTML = `
+        <div class="tpl-preview" style="font-family:'${t.font}';font-weight:${t.weight};font-style:${t.italic?'italic':'normal'};text-transform:${t.upper?'uppercase':'none'};text-shadow:${t.shadow};">
+          <span style="color:${t.front}">Viral</span>
+          <span style="color:${t.active}">Text</span>
+        </div>
+        <div class="tpl-name">${t.name}</div>
+      `;
+      tplGrid.appendChild(card);
+    });
+  }
+
+  // Save/load Groq key in browser localStorage
+  const savedKey = localStorage.getItem('groq_api_key');
+  if (savedKey) document.getElementById('apiKey').value = savedKey;
+
+  // Tabs
+  function openTab(name, btn) {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-body').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + name).classList.add('active');
+  }
+
+  // Aspect ratio
+  function setRatio(r, btn) {
+    document.querySelectorAll('.ratio-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const wrap = document.getElementById('videoWrap');
+    wrap.className = 'video-wrap' + (r === '9-16' ? '' : ' r-' + r);
+  }
+
+  // Upload video
+  document.getElementById('videoInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    uploadedFile = file;
+    video.src = URL.createObjectURL(file);
+    video.hidden = false;
+    document.getElementById('emptyMsg').hidden = true;
+    statusMsg.textContent = `Video loaded: ${file.name} (${(file.size/1024/1024).toFixed(1)} MB)`;
+  });
+
+  // Playback
+  function togglePlay() {
+    if (!video.src) return;
+    if (video.paused) { video.play(); document.getElementById('playBtn').textContent = '⏸'; }
+    else { video.pause(); document.getElementById('playBtn').textContent = '▶'; }
+  }
+  function fmt(sec) {
+    if (!isFinite(sec)) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+  video.addEventListener('timeupdate', () => {
+    seekBar.max = video.duration || 10;
+    seekBar.value = video.currentTime;
+    timeLabel.textContent = `${fmt(video.currentTime)} / ${fmt(video.duration)}`;
+    renderCaptionAt(video.currentTime);
+  });
+  seekBar.addEventListener('input', () => {
+    video.currentTime = Number(seekBar.value);
+    renderCaptionAt(video.currentTime);
+  });
+
+  function updateStyle() {
+    document.getElementById('sizeVal').textContent = document.getElementById('sizeSlider').value + 'px';
+    document.getElementById('posVal').textContent = document.getElementById('posSlider').value + '%';
+    document.getElementById('chunkVal').textContent = document.getElementById('chunkSlider').value;
+    captionLayer.style.top = document.getElementById('posSlider').value + '%';
+    renderCaptionAt(video.currentTime || 0.5);
+  }
+
+  function renderCaptionAt(t) {
+    if (!words.length) { captionLayer.innerHTML = ''; return; }
+    const size = document.getElementById('sizeSlider').value;
+    const chunkSize = Number(document.getElementById('chunkSlider').value);
+    const front = document.getElementById('frontColor').value;
+    const active = document.getElementById('activeColor').value;
+
+    let activeIdx = words.findIndex(w => t >= w.start && t <= w.end);
+    if (activeIdx === -1) activeIdx = 0;
+
+    const groupStart = Math.floor(activeIdx / chunkSize) * chunkSize;
+    const slice = words.slice(groupStart, groupStart + chunkSize);
+
+    captionLayer.style.fontFamily = `'${activeTpl.font}', sans-serif`;
+    captionLayer.style.fontWeight = activeTpl.weight;
+    captionLayer.style.fontStyle = activeTpl.italic ? 'italic' : 'normal';
+    captionLayer.style.fontSize = size + 'px';
+    captionLayer.style.textTransform = activeTpl.upper ? 'uppercase' : 'none';
+
+    captionLayer.innerHTML = slice.map((w, i) => {
+      const isAct = (groupStart + i) === activeIdx;
+      return `<span class="cap-word ${isAct ? 'active' : ''}" style="color:${isAct ? active : front}; text-shadow:${activeTpl.shadow};">${w.word}</span>`;
+    }).join('');
+  }
+
+  function renderWordEditor() {
+    const list = document.getElementById('wordList');
+    list.innerHTML = '';
+    words.forEach((w, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'word-chip';
+      chip.innerHTML = `<input value="${w.word}" onchange="words[${idx}].word=this.value;renderCaptionAt(video.currentTime);" /><small>${w.start.toFixed(1)}s</small>`;
+      list.appendChild(chip);
+    });
+  }
+
+  // Real Groq Whisper Auto-Caption
+  async function generateWithGroq() {
+    const key = document.getElementById('apiKey').value.trim();
+    if (!key) { statusMsg.textContent = 'Pehle apni free Groq API key (gsk_...) paste karo.'; return; }
+    if (!uploadedFile) { statusMsg.textContent = 'Pehle upar se ek video upload karo.'; return; }
+    localStorage.setItem('groq_api_key', key);
+
+    statusMsg.textContent = 'AI voice sun raha hai... (5–15 sec)';
+    const form = new FormData();
+    form.append('file', uploadedFile);
+    form.append('model', 'whisper-large-v3-turbo');
+    form.append('response_format', 'verbose_json');
+    form.append('timestamp_granularities[]', 'word');
+
+    const lang = document.getElementById('langSelect').value;
+    if (lang === 'hinglish') {
+      form.append('language', 'hi');
+      form.append('prompt', 'Transcribe Hindi-English speech strictly in Roman Hinglish script.');
+    } else if (lang !== 'auto') {
+      form.append('language', lang);
+    }
+
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}` },
+        body: form
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'API error');
+
+      if (data.words && data.words.length) {
+        words = data.words.map(w => ({ word: w.word.trim(), start: w.start, end: w.end }));
+      } else if (data.text) {
+        const parts = data.text.trim().split(/\s+/);
+        const dur = video.duration || parts.length * 0.45;
+        words = parts.map((w, i) => ({ word: w, start: (i/parts.length)*dur, end: ((i+1)/parts.length)*dur }));
+      }
+      renderWordEditor();
+      renderCaptionAt(0);
+      statusMsg.textContent = `Done! ${words.length} words generate ho gaye.`;
+    } catch (err) {
+      statusMsg.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  // Backup: Paste text
+  function applyPastedText() {
+    const raw = document.getElementById('pasteText').value.trim();
+    if (!raw) return;
+    const parts = raw.split(/\s+/);
+    const dur = video.duration || parts.length * 0.45;
+    words = parts.map((w, i) => ({ word: w, start: (i/parts.length)*dur, end: ((i+1)/parts.length)*dur }));
+    renderWordEditor();
+    renderCaptionAt(0);
+    statusMsg.textContent = `${words.length} words apply ho gaye.`;
+  }
+
+  // Backup: Live Mic
+  function startLiveMic() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { statusMsg.textContent = 'Is browser mein Live Mic supported nahi hai (Chrome use karo).'; return; }
+    const rec = new SR();
+    rec.lang = 'hi-IN';
+    statusMsg.textContent = 'Mic chalu hai... bolo!';
+    rec.onresult = (e) => {
+      document.getElementById('pasteText').value = e.results[0][0].transcript;
+      applyPastedText();
+    };
+    rec.onerror = () => statusMsg.textContent = 'Mic error aaya.';
+    rec.start();
+  }
+
+  // Export SRT / VTT
+  function toSrtTime(sec) {
+    const h = String(Math.floor(sec/3600)).padStart(2,'0');
+    const m = String(Math.floor((sec%3600)/60)).padStart(2,'0');
+    const s = String(Math.floor(sec%60)).padStart(2,'0');
+    const ms = String(Math.floor((sec-Math.floor(sec))*1000)).padStart(3,'0');
+    return `${h}:${m}:${s},${ms}`;
+  }
+  function buildSubs(vtt=false) {
+    const lines = vtt ? ['WEBVTT', ''] : [];
+    const step = Number(document.getElementById('chunkSlider').value);
+    for (let i = 0; i < words.length; i += step) {
+      const c = words.slice(i, i + step);
+      let s = toSrtTime(c[0].start), e = toSrtTime(c[c.length-1].end);
+      if (vtt) { s = s.replace(',','.'); e = e.replace(',','.'); }
+      if (!vtt) lines.push(String(Math.floor(i/step)+1));
+      lines.push(`${s} --> ${e}`);
+      lines.push(c.map(x => x.word).join(' '));
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+  function downloadFile(name, content) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: 'text/plain' }));
+    a.download = name;
+    a.click();
+  }
+  function downloadSRT() { downloadFile('captions.srt', buildSubs(false)); }
+  function downloadVTT() { downloadFile('captions.vtt', buildSubs(true)); }
+
+  renderTemplates();
+  renderWordEditor();
+  renderCaptionAt(0.5);
+</script>
+</body>
+</html>
