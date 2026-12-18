@@ -165,7 +165,6 @@
     }
     .proj-info { font-size: 12px; }
     .proj-info small { color: var(--muted); display: block; font-size: 10px; margin-top: 2px; }
-    .export-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -238,7 +237,7 @@
       <div class="control-group">
         <label><span>Language</span></label>
         <select id="langSelect">
-          <option value="hinglish">Hinglish (Roman Hindi)</option>
+          <option value="hinglish">Hinglish (English letters me Hindi)</option>
           <option value="hi">Hindi (Devanagari)</option>
           <option value="en">English</option>
           <option value="auto">Auto Detect</option>
@@ -569,7 +568,39 @@
     renderWordEditor(); renderCaptionAt(video.currentTime);
   }
 
-  // Groq Whisper API
+  // Automatic Devanagari (Hindi) -> Hinglish (Roman) converter
+  function hindiToHinglish(text) {
+    const map = {
+      'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ए':'e','ऐ':'ai','ओ':'o','औ':'au','ऋ':'ri',
+      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n',
+      'च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'n',
+      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n',
+      'त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m',
+      'य':'y','र':'r','ल':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h',
+      'क़':'q','ख़':'kh','ग़':'g','ज़':'z','ड़':'r','ढ़':'rh','फ़':'f',
+      'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','े':'e','ै':'ai','ो':'o','ौ':'au','ृ':'ri',
+      'ं':'n','ँ':'n','ः':'h','्':'','।':'.'
+    };
+    const cons = 'कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहक़ख़ग़ज़ड़ढ़फ़';
+    const matras = 'ािीुूेैोौृंँः्';
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      const next = text[i + 1];
+      if (map[ch] !== undefined) {
+        out += map[ch];
+        if (cons.includes(ch) && (!next || !matras.includes(next)) && next && cons.includes(next)) {
+          out += 'a';
+        }
+      } else {
+        out += ch;
+      }
+    }
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  // Groq Whisper API (Hindi audio -> Hinglish Roman text)
   async function generateWithGroq() {
     const key = document.getElementById('apiKey').value.trim();
     if (!key) { statusMsg.textContent = 'Pehle apni Groq API key (gsk_...) paste karo.'; return; }
@@ -582,11 +613,13 @@
     form.append('model', 'whisper-large-v3-turbo');
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'word');
+
     const lang = document.getElementById('langSelect').value;
-    if (lang === 'hinglish') {
+    if (lang === 'hinglish' || lang === 'hi') {
       form.append('language', 'hi');
-      form.append('prompt', 'Transcribe Hindi-English speech strictly in Roman Hinglish script.');
-    } else if (lang !== 'auto') form.append('language', lang);
+    } else if (lang !== 'auto') {
+      form.append('language', lang);
+    }
 
     try {
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
@@ -594,15 +627,29 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'API error');
-      if (data.words?.length) {
-        words = data.words.map(w => ({ word: w.word.trim(), start: w.start, end: w.end }));
+
+      const convert = (txt) => (lang === 'hinglish' ? hindiToHinglish(txt) : txt);
+
+      if (data.words && data.words.length) {
+        words = data.words.map(w => ({
+          word: convert(String(w.word || '').trim()),
+          start: Number(w.start || 0),
+          end: Number(w.end || 0.4)
+        })).filter(w => w.word);
       } else if (data.text) {
-        const parts = data.text.trim().split(/\s+/);
+        const parts = convert(data.text).split(/\s+/).filter(Boolean);
         const dur = video.duration || parts.length * 0.45;
-        words = parts.map((w, i) => ({ word: w, start: (i/parts.length)*dur, end: ((i+1)/parts.length)*dur }));
+        words = parts.map((w, i) => ({
+          word: w,
+          start: (i / parts.length) * dur,
+          end: ((i + 1) / parts.length) * dur
+        }));
+      } else {
+        throw new Error('Is video mein koi saaf voice nahi mili.');
       }
+
       renderWordEditor(); renderCaptionAt(0);
-      statusMsg.textContent = `Done! ${words.length} words generate ho gaye.`;
+      statusMsg.textContent = `Done! ${words.length} Hinglish words generate ho gaye.`;
     } catch (err) {
       statusMsg.textContent = 'Error: ' + err.message;
     }
@@ -623,7 +670,11 @@
     if (!SR) { statusMsg.textContent = 'Live Mic is browser mein supported nahi hai.'; return; }
     const rec = new SR(); rec.lang = 'hi-IN';
     statusMsg.textContent = 'Mic chalu hai... bolo!';
-    rec.onresult = (e) => { document.getElementById('pasteText').value = e.results[0][0].transcript; applyPastedText(); };
+    rec.onresult = (e) => {
+      const spoken = e.results[0][0].transcript;
+      document.getElementById('pasteText').value = hindiToHinglish(spoken);
+      applyPastedText();
+    };
     rec.onerror = () => statusMsg.textContent = 'Mic error aaya.';
     rec.start();
   }
